@@ -1,0 +1,68 @@
+# Global Terminal Monitor (`terminal-monitor`)
+
+Persistent Windows terminal sessions decoupled from terminal GUI windows, managed through a lightweight OS-level Windows System Tray monitor.
+
+## Why This Exists
+
+On Windows, standard terminal windows (`wt.exe`, PowerShell console, etc.) own the `ConPTY` handle directly. Closing a terminal window accidentally kills the entire child process tree — wiping out a 10-hour job or an active interactive TUI session (`agy`, builds, training loops, etc.).
+
+**Terminal Monitor** adds a single clean persistence layer without forcing multiplexer keybinding chords, split-pane chrome, or shell customization:
+
+- Closing any terminal window (`X`) **detaches cleanly** while your process keeps running undisturbed in the background.
+- Closing the dashboard GUI (`X`) **minimizes to the bottom-right Windows System Tray**.
+- Clicking any running session opens a standalone Windows Terminal window (`wt.exe -w new`) attached to that session — or brings its existing window to the foreground — with full scrollback and live TUI screen state restored.
+- Sessions only terminate when you type `exit` at an idle shell or explicitly confirm **Terminate Session** in the monitor.
+
+## Architecture
+
+1. **Headless Session Daemon (`daemon/server.js`)** — Node.js background server owning each session's ConPTY via `node-pty` (using bundled modern `OpenConsole.exe` / `conpty.dll`) and mirroring output into an in-memory `@xterm/headless` + `@xterm/addon-serialize` virtual screen buffer over Windows Named Pipe `\\.\pipe\terminal-monitor-v1` (zero TCP ports).
+2. **Unified CLI & Raw-VT Attach Bridge (`bin/pterm.exe`)** — .NET 8 console bridge attaching `wt.exe` (or any Windows terminal) to a persistent session over a 5-byte binary-framed Named Pipe stream with raw VT I/O and live resize syncing.
+3. **System Tray & Process Monitor GUI (`bin/TerminalMonitor.exe`)** — .NET 8 WPF + WinForms `NotifyIcon` tray controller with pure Win32 process-tree inspection (active descendant workloads, CPU %, RAM, uptime), live terminal tail preview, and optional Windows sign-in autostart.
+
+## Prerequisites
+
+- Windows 10/11 (x64)
+- [Node.js](https://nodejs.org/) 20+ (uses `node-pty` prebuilt `win32-x64` binaries — no Visual Studio / C++ compiler required)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [Windows Terminal](https://apps.microsoft.com/detail/9n0dx20hk701) (`wt.exe`, optional — falls back to console host if absent)
+- [Git for Windows](https://git-scm.com/) (for Git Bash, the default native Windows Bash shell)
+
+## Build from Source
+
+```powershell
+.\build.ps1
+```
+
+This installs `daemon/` dependencies and publishes `bin\TerminalMonitor.exe` and `bin\pterm.exe`.
+
+## Usage
+
+### System Tray GUI
+Launch `start-terminal-monitor.cmd` or `bin\TerminalMonitor.exe`.
+
+- **Shell selector:** **Git Bash** *(default)*, **PowerShell**, and **WSL Bash** (enabled when a WSL Linux distro is installed).
+- **Double-click** any session (or click **Open / Focus Terminal**) to open or focus its window.
+- Enable **Launch Tray Monitor at Windows sign-in** in the footer to keep it running automatically in the system tray.
+
+### CLI (`bin\pterm.exe`)
+```powershell
+.\bin\pterm.exe                                        # Open or focus the System Tray GUI
+.\bin\pterm.exe new                                    # Start a persistent Git Bash session in current directory
+.\bin\pterm.exe new --shell powershell --name build    # Start a persistent PowerShell session
+.\bin\pterm.exe new --bg --cmd "python train.py"       # Start detached directly in background
+.\bin\pterm.exe list                                   # List active persistent sessions
+.\bin\pterm.exe attach <id-or-name>                    # Attach current terminal directly to a session
+.\bin\pterm.exe kill <id-or-name>                      # Terminate a session and its descendant process tree
+```
+
+## Automated End-to-End Verification
+
+```powershell
+node .\tests\verify_e2e.js
+```
+
+Verifies daemon auto-start, single-instance guard, Git Bash CWD preservation (`CHERE_INVOKING=1`), abrupt client disconnect & reattach survival with serialized screen restoration, live peek preview, PowerShell sessions, WSL graceful detection, and full process-tree termination.
+
+## License
+
+[MIT](LICENSE)

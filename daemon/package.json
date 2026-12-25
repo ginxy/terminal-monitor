@@ -1,0 +1,12 @@
+{
+  "name": "terminal-monitor-daemon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Headless Windows ConPTY + @xterm/headless persistent terminal session daemon",
+  "main": "server.js",
+  "dependencies": {
+    "node-pty": "^1.1.0",
+    "@xterm/headless": "^6.0.0",
+    "@xterm/addon-serialize": "^0.14.0"
+  }
+}

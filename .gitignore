@@ -1,0 +1,14 @@
+# Build outputs & runtime logs
+/bin/
+/logs/
+src/**/bin/
+src/**/obj/
+
+# Node dependencies
+daemon/node_modules/
+
+# IDE / OS
+.vs/
+*.user
+*.suo
+Thumbs.db

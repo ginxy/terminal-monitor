@@ -1,0 +1,291 @@
+<Window x:Class="TerminalMonitor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Global Terminal Monitor"
+        Width="1040"
+        Height="740"
+        MinWidth="860"
+        MinHeight="580"
+        Background="#F4F6F9"
+        FontFamily="Segoe UI"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#DCE2EA"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14,10"/>
+        </Style>
+
+        <Style x:Key="PrimaryButton" TargetType="Button">
+            <Setter Property="Background" Value="#1E40AF"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1D4ED8"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#94A3B8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryButton" TargetType="Button">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#1E293B"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F5F9"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#94A3B8"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#F8FAFC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DangerButton" TargetType="Button">
+            <Setter Property="Background" Value="#FEF2F2"/>
+            <Setter Property="Foreground" Value="#B91C1C"/>
+            <Setter Property="BorderBrush" Value="#FECACA"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FEE2E2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#94A3B8"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#F8FAFC"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#E2E8F0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="200"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="215" MinHeight="140"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Global Terminal Monitor" FontSize="19" FontWeight="Bold" Foreground="#0F172A"/>
+                <TextBlock x:Name="HeaderSummaryText" Text="Checking background daemon..." FontSize="12" Foreground="#475569" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="ClearExitedBtn" Content="Clear Exited" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="ClearExitedBtn_Click"/>
+                <Button x:Name="RefreshBtn" Content="Refresh" Style="{StaticResource SecondaryButton}" Click="RefreshBtn_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- New Persistent Session Launcher Card -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="195"/>
+                    <ColumnDefinition Width="195"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Shell" FontSize="11" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,8,4"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="Session Label (optional)" FontSize="11" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,8,4"/>
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="Working Directory" FontSize="11" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,8,4"/>
+
+                <ComboBox x:Name="ShellCombo" Grid.Row="1" Grid.Column="0" Height="30" VerticalContentAlignment="Center" Margin="0,0,8,0" SelectedIndex="0">
+                    <ComboBoxItem Content="Git Bash (Native Bash)" Tag="git-bash"/>
+                    <ComboBoxItem Content="PowerShell" Tag="powershell"/>
+                    <ComboBoxItem Content="WSL Bash" Tag="wsl"/>
+                </ComboBox>
+
+                <TextBox x:Name="LabelInput" Grid.Row="1" Grid.Column="1" Height="30" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,8,0" ToolTip="Optional custom label, e.g. agy-workspace or proof-run"/>
+
+                <TextBox x:Name="CwdInput" Grid.Row="1" Grid.Column="2" Height="30" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,6,0"/>
+
+                <Button x:Name="BrowseCwdBtn" Grid.Row="1" Grid.Column="3" Content="Browse…" Height="30" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" Click="BrowseCwdBtn_Click"/>
+
+                <StackPanel Grid.Row="1" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="OpenNowCheck" Content="Open window" IsChecked="True" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#334155"/>
+                    <Button x:Name="StartSessionBtn" Content="+ Start Session" Height="30" Style="{StaticResource PrimaryButton}" Click="StartSessionBtn_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Persistent Sessions Table -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,0,8">
+            <DataGrid x:Name="SessionsGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      SelectionMode="Single"
+                      SelectionUnit="FullRow"
+                      CanUserAddRows="False"
+                      CanUserDeleteRows="False"
+                      HeadersVisibility="Column"
+                      GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="#EEF2F6"
+                      BorderThickness="0"
+                      Background="#FFFFFF"
+                      RowHeight="34"
+                      FontSize="12.5"
+                      SelectionChanged="SessionsGrid_SelectionChanged"
+                      MouseDoubleClick="SessionsGrid_MouseDoubleClick">
+                <DataGrid.ColumnHeaderStyle>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="#F8FAFC"/>
+                        <Setter Property="Foreground" Value="#475569"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="FontSize" Value="11.5"/>
+                        <Setter Property="Padding" Value="10,7"/>
+                        <Setter Property="BorderBrush" Value="#E2E8F0"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                    </Style>
+                </DataGrid.ColumnHeaderStyle>
+                <DataGrid.CellStyle>
+                    <Style TargetType="DataGridCell">
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Padding" Value="8,0"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="#EFF6FF"/>
+                                <Setter Property="Foreground" Value="#0F172A"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.CellStyle>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="State" Width="125">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding StateDisplay}" Foreground="{Binding StateBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Session" Binding="{Binding SessionDisplay}" Width="180" FontWeight="SemiBold"/>
+                    <DataGridTextColumn Header="Shell" Binding="{Binding ShellDisplay}" Width="92"/>
+                    <DataGridTextColumn Header="Active Workload" Binding="{Binding WorkloadDisplay}" Width="155"/>
+                    <DataGridTextColumn Header="CPU" Binding="{Binding CpuDisplay}" Width="62"/>
+                    <DataGridTextColumn Header="RAM" Binding="{Binding RamDisplay}" Width="76"/>
+                    <DataGridTextColumn Header="Uptime" Binding="{Binding UptimeDisplay}" Width="96"/>
+                    <DataGridTextColumn Header="Working Directory" Binding="{Binding Cwd}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <!-- Action Toolbar for Selected Session -->
+        <Grid Grid.Row="3" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button x:Name="OpenTerminalBtn" Content="Open / Focus Terminal" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OpenTerminalBtn_Click"/>
+                <Button x:Name="OpenNewViewerBtn" Content="New Viewer" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OpenNewViewerBtn_Click"/>
+                <Button x:Name="DetachBtn" Content="Detach Window" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="DetachBtn_Click"/>
+                <Button x:Name="RenameBtn" Content="Rename…" Style="{StaticResource SecondaryButton}" Click="RenameBtn_Click"/>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="Tip: Closing any terminal window (X) detaches safely — processes stay running until you explicitly terminate them." FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="14,0"/>
+            <Button x:Name="KillBtn" Grid.Column="2" Content="Terminate Session" Style="{StaticResource DangerButton}" Click="KillBtn_Click"/>
+        </Grid>
+
+        <!-- Live Session Tail Preview -->
+        <Border Grid.Row="4" Style="{StaticResource CardBorder}" Padding="10,8" Margin="0,0,0,8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="PreviewHeaderText" Text="Live Session Tail — Select a session to preview output" FontSize="12" FontWeight="SemiBold" Foreground="#334155"/>
+                    <Border x:Name="AltScreenBadge" Grid.Column="1" Background="#DBEAFE" CornerRadius="3" Padding="6,2" Visibility="Collapsed">
+                        <TextBlock Text="TUI / Alternate Screen" FontSize="10.5" FontWeight="SemiBold" Foreground="#1E40AF"/>
+                    </Border>
+                </Grid>
+                <TextBox x:Name="PreviewBox"
+                         Grid.Row="1"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Auto"
+                         Background="#0F172A"
+                         Foreground="#E2E8F0"
+                         BorderThickness="0"
+                         Padding="10,8"
+                         FontFamily="Cascadia Mono, Consolas, Courier New"
+                         FontSize="12"
+                         Text="No session selected."/>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="FooterStatusText" Grid.Column="0" Text="Daemon status: connecting..." FontSize="11.5" Foreground="#475569" VerticalAlignment="Center"/>
+            <CheckBox x:Name="AutostartCheck" Grid.Column="1" Content="Launch Tray Monitor at Windows sign-in" FontSize="11.5" Foreground="#334155" VerticalAlignment="Center" Checked="AutostartCheck_Changed" Unchecked="AutostartCheck_Changed"/>
+        </Grid>
+    </Grid>
+</Window>
