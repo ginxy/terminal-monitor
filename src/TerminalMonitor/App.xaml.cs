@@ -1,6 +1,8 @@
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Shell;
 using PTerm.Shared;
 using WinForms = System.Windows.Forms;
 using WpfApp = System.Windows.Application;
@@ -22,9 +24,47 @@ public partial class App : WpfApp
     private bool _hasShownMinimizeTip;
     private List<SessionSummary> _lastSessions = new();
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string AppID);
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Must be called before creating any window or JumpList so Windows 11 Taskbar groups & Jump Lists bind reliably.
+        SetCurrentProcessExplicitAppUserModelID(ShortcutHelper.AppUserModelId);
+
+        string exePath = ResolveSelfExecutable();
+
+        // Fast-path 1: Install Start Menu & Desktop shortcuts + register Windows Taskbar Jump List
+        if (e.Args.Any(a => string.Equals(a, "--install-shortcuts", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                ShortcutHelper.InstallShortcuts(exePath, includeDesktop: true);
+                RegisterJumpList(exePath);
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show($"Failed to install shortcuts:\n\n{ex.Message}", "Terminal Monitor", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+            }
+            return;
+        }
+
+        // Fast-path 2: Jump List / shortcut direct persistent terminal launch (--new git-bash|powershell|wsl)
+        int newIdx = Array.FindIndex(e.Args, a => string.Equals(a, "--new", StringComparison.OrdinalIgnoreCase));
+        if (newIdx >= 0)
+        {
+            string shell = (newIdx + 1 < e.Args.Length && !e.Args[newIdx + 1].StartsWith("--", StringComparison.Ordinal))
+                ? e.Args[newIdx + 1]
+                : "git-bash";
+            bool noWindow = e.Args.Any(a => string.Equals(a, "--no-window", StringComparison.OrdinalIgnoreCase));
+            int code = await RunDirectNewSessionAsync(shell, noWindow);
+            Shutdown(code);
+            return;
+        }
 
         _singleInstanceMutex = new Mutex(true, DaemonClient.MutexName, out bool createdNew);
         if (!createdNew)
@@ -43,6 +83,10 @@ public partial class App : WpfApp
             Shutdown(0);
             return;
         }
+
+        // Ensure Start Menu shortcut & Taskbar Jump List are always registered on startup
+        try { ShortcutHelper.InstallShortcuts(exePath, includeDesktop: false); } catch { }
+        try { RegisterJumpList(exePath); } catch { }
 
         bool startMinimized = e.Args.Any(a =>
             string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase) ||
@@ -89,6 +133,110 @@ public partial class App : WpfApp
             catch { }
         };
         _bgTrayTimer.Start();
+    }
+
+    private static string ResolveSelfExecutable()
+    {
+        string resolved = DaemonClient.ResolveTrayExecutable();
+        if (File.Exists(resolved)) return resolved;
+        return Environment.ProcessPath ?? resolved;
+    }
+
+    private static void RegisterJumpList(string exePath)
+    {
+        string gitIcon = @"C:\Program Files\Git\mingw64\share\git\git-for-windows.ico";
+        string psIcon = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+        string wslIcon = @"C:\Windows\System32\wsl.exe";
+
+        // Leave CustomCategory = null so Windows places items in the standard "Tasks" group,
+        // which stays visible even when "Show recently opened items in Jump Lists" is turned off.
+        var jumpList = new JumpList
+        {
+            ShowFrequentCategory = false,
+            ShowRecentCategory = false
+        };
+
+        jumpList.JumpItems.Add(new JumpTask
+        {
+            Title = "New Git Bash Session",
+            Description = "Start a new persistent Git Bash terminal session via PTerm",
+            ApplicationPath = exePath,
+            Arguments = "--new git-bash",
+            IconResourcePath = File.Exists(gitIcon) ? gitIcon : exePath,
+            IconResourceIndex = 0
+        });
+
+        jumpList.JumpItems.Add(new JumpTask
+        {
+            Title = "New PowerShell Session",
+            Description = "Start a new persistent PowerShell terminal session via PTerm",
+            ApplicationPath = exePath,
+            Arguments = "--new powershell",
+            IconResourcePath = File.Exists(psIcon) ? psIcon : exePath,
+            IconResourceIndex = 0
+        });
+
+        jumpList.JumpItems.Add(new JumpTask
+        {
+            Title = "New WSL Bash Session",
+            Description = "Start a new persistent WSL Bash terminal session via PTerm",
+            ApplicationPath = exePath,
+            Arguments = "--new wsl",
+            IconResourcePath = File.Exists(wslIcon) ? wslIcon : exePath,
+            IconResourceIndex = 0
+        });
+
+        // Horizontal divider in Windows Jump List
+        jumpList.JumpItems.Add(new JumpTask());
+
+        jumpList.JumpItems.Add(new JumpTask
+        {
+            Title = "Open Terminal Monitor",
+            Description = "Show the Global Terminal Monitor dashboard",
+            ApplicationPath = exePath,
+            Arguments = "--show",
+            IconResourcePath = exePath,
+            IconResourceIndex = 0
+        });
+
+        JumpList.SetJumpList(Current, jumpList);
+        jumpList.Apply();
+    }
+
+    private static async Task<int> RunDirectNewSessionAsync(string shell, bool noWindow)
+    {
+        try
+        {
+            await DaemonClient.EnsureDaemonRunningAsync();
+            string cwd = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var resp = await DaemonClient.CreateSessionAsync(shell: shell, cwd: cwd);
+            if (!resp.Ok || resp.Session == null)
+            {
+                if (!noWindow)
+                {
+                    WpfMessageBox.Show(
+                        resp.Error ?? $"Failed to start persistent {shell} session.",
+                        "Terminal Monitor",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                return 1;
+            }
+
+            if (!noWindow)
+            {
+                DaemonClient.OpenTerminalWindow(resp.Session);
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            if (!noWindow)
+            {
+                WpfMessageBox.Show(ex.Message, "Terminal Monitor", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            return 1;
+        }
     }
 
     private void SetupShowEventListener()
@@ -152,7 +300,7 @@ public partial class App : WpfApp
         int attached = sessions.Count(s => s.IsRunning && s.AttachedCount > 0);
         int background = running - attached;
 
-        Dispatcher.BeginInvoke(() =>
+        _ = Dispatcher.BeginInvoke(() =>
         {
             if (_trayIcon == null) return;
             _trayIcon.Icon = running > 0 ? _activeIcon : _idleIcon;
@@ -217,7 +365,7 @@ public partial class App : WpfApp
                     try { DaemonClient.OpenTerminalWindow(captured); }
                     catch (Exception ex)
                     {
-                        Dispatcher.BeginInvoke(() =>
+                        _ = Dispatcher.BeginInvoke(() =>
                             WpfMessageBox.Show(ex.Message, "Terminal Monitor", MessageBoxButton.OK, MessageBoxImage.Error));
                     }
                 };
@@ -245,7 +393,7 @@ public partial class App : WpfApp
             var resp = await DaemonClient.CreateSessionAsync(shell: shell, cwd: cwd);
             if (!resp.Ok || resp.Session == null)
             {
-                Dispatcher.BeginInvoke(() =>
+                _ = Dispatcher.BeginInvoke(() =>
                     WpfMessageBox.Show(resp.Error ?? "Failed to create session.", "Terminal Monitor", MessageBoxButton.OK, MessageBoxImage.Warning));
                 return;
             }

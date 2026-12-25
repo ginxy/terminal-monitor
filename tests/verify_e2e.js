@@ -197,10 +197,11 @@ async function run() {
     const gbId = gbResp.session.id;
     createdIds.push(gbId);
 
+    const nodeMsys = ('/' + process.execPath[0] + process.execPath.slice(2).replace(/\\/g, '/'));
     const client1 = await attachClient(gbId);
     await sleep(600);
     client1.sendInput(
-      `pwd && python.exe -c "import time; [print(f'TICK_{i}', flush=True) or time.sleep(0.4) for i in range(12)]"\r`
+      `pwd && "${nodeMsys}" -e "let i=0; console.log('TICK_'+i++); const t=setInterval(()=>{console.log('TICK_'+i++); if(i>=12)clearInterval(t);},400);"\r`
     );
     await client1.waitFor('TICK_2', 12000);
     const clean1 = stripAnsi(client1.getOutput());
@@ -285,7 +286,7 @@ async function run() {
 
     const treeClient = await attachClient(treeId);
     await sleep(600);
-    treeClient.sendInput(`python.exe -c "import os, time; print('CHILD_PID=' + str(os.getpid()), flush=True); time.sleep(300)"\r`);
+    treeClient.sendInput(`"${nodeMsys}" -e "console.log('CHILD_PID='+process.pid); setTimeout(()=>{}, 300000);"\r`);
     await treeClient.waitFor(/CHILD_PID=\d+/, 10000);
     const m = stripAnsi(treeClient.getOutput()).match(/CHILD_PID=(\d+)/);
     assert.ok(m, 'Failed to parse CHILD_PID');

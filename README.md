@@ -27,13 +27,21 @@ On Windows, standard terminal windows (`wt.exe`, PowerShell console, etc.) own t
 - [Windows Terminal](https://apps.microsoft.com/detail/9n0dx20hk701) (`wt.exe`, optional — falls back to console host if absent)
 - [Git for Windows](https://git-scm.com/) (for Git Bash, the default native Windows Bash shell)
 
-## Build from Source
+## Build & Shortcuts
 
 ```powershell
 .\build.ps1
+.\install-shortcut.ps1
 ```
 
-This installs `daemon/` dependencies and publishes `bin\TerminalMonitor.exe` and `bin\pterm.exe`.
+- `.\build.ps1` installs `daemon/` dependencies and publishes `bin\TerminalMonitor.exe` and `bin\pterm.exe`.
+- `.\install-shortcut.ps1` creates Start Menu and Desktop shortcuts (`Global Terminal Monitor.lnk`) with matching Windows `AppUserModelID` and registers the **Windows Taskbar Right-Click Jump List**:
+  - **New Git Bash Session** — launches a persistent `pterm` Git Bash session directly
+  - **New PowerShell Session** — launches a persistent `pterm` PowerShell session directly
+  - **New WSL Bash Session** — launches a persistent `pterm` WSL Bash session directly
+  - **Open Terminal Monitor** — opens or focuses the monitor dashboard
+
+Pin `Global Terminal Monitor` to the Windows Taskbar once (*right-click shortcut -> Pin to taskbar*) to keep the right-click persistent terminal launcher permanently on your taskbar even while the monitor is minimized to the system tray.
 
 ## Usage
 
