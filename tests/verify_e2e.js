@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
@@ -303,7 +304,33 @@ async function run() {
     passed++;
     console.log(`      PASS (shell PID ${shellPid} and child PID ${childPid} both terminated cleanly)`);
 
-    console.log(`\nPASS: ${passed}/7`);
+    // Test 8: Registry PATH reconstruction & user CLI resolution in Git Bash
+    console.log('[8/8] Testing HKLM+HKCU Registry PATH reconstruction & pterm/CLI resolution in Git Bash...');
+    const envResp = await sendControl({
+      op: 'create',
+      shell: 'git-bash',
+      name: 'e2e-env-path',
+      cwd: ROOT_DIR,
+    });
+    assert.strictEqual(envResp.ok, true, `Create env-path session failed: ${envResp.error}`);
+    const envId = envResp.session.id;
+    createdIds.push(envId);
+
+    const hasAgy = fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe'));
+    const envClient = await attachClient(envId);
+    await sleep(600);
+    const checkCmd = hasAgy
+      ? 'which pterm node agy && echo "ENV_PATH_OK"\r'
+      : 'which pterm node && echo "ENV_PATH_OK"\r';
+    envClient.sendInput(checkCmd);
+    await envClient.waitFor('ENV_PATH_OK', 10000);
+    const envOut = stripAnsi(envClient.getOutput());
+    assert.ok(envOut.includes('ENV_PATH_OK'), `Registry PATH check failed. Got:\n${envOut}`);
+    envClient.destroyAbruptly();
+    passed++;
+    console.log(`      PASS (Git Bash resolved pterm, node${hasAgy ? ', agy' : ''} cleanly)`);
+
+    console.log(`\nPASS: ${passed}/8`);
   } finally {
     for (const id of createdIds) {
       try { await sendControl({ op: 'kill', id }); } catch (_) {}

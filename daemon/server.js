@@ -171,6 +171,7 @@ function resolveShell(shellKind, cwd) {
       extraEnv: {
         CHERE_INVOKING: '1',
         MSYSTEM: 'MINGW64',
+        MSYS2_PATH_TYPE: 'inherit',
       },
     };
   }
@@ -276,6 +277,168 @@ function findSession(idOrName) {
   return null;
 }
 
+const PROTECTED_VOLATILE = new Set([
+  'username', 'userprofile', 'home', 'homedrive', 'homepath',
+  'appdata', 'localappdata', 'temp', 'tmp',
+  'computername', 'logonserver', 'sessionname', 'userdomain',
+]);
+
+let _regEnvCache = { ts: 0, hklm: null, hkcu: null };
+
+function queryRegistryEnv(keyPath) {
+  const vars = new Map();
+  try {
+    const res = spawnSync('C:\\Windows\\System32\\reg.exe', ['query', keyPath], {
+      windowsHide: true,
+      encoding: 'utf8',
+      timeout: 2500,
+    });
+    if (res.status !== 0 || !res.stdout) return vars;
+    const lines = res.stdout.split(/\r?\n/);
+    const re = /^\s{4}(.+?)\s{4}REG_(?:EXPAND_)?SZ\s{4}(.*)$/;
+    for (const line of lines) {
+      const m = re.exec(line);
+      if (!m) continue;
+      const name = m[1].trim();
+      const value = m[2];
+      if (!name) continue;
+      vars.set(name.toLowerCase(), { name, value });
+    }
+  } catch (err) {
+    log('WARN', `Failed reading registry env ${keyPath}`, err);
+  }
+  return vars;
+}
+
+function getCachedRegistryEnvs() {
+  const now = Date.now();
+  if (_regEnvCache.hklm && _regEnvCache.hkcu && now - _regEnvCache.ts < 3000) {
+    return _regEnvCache;
+  }
+  const hklm = queryRegistryEnv('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment');
+  const hkcu = queryRegistryEnv('HKCU\\Environment');
+  _regEnvCache = { ts: now, hklm, hkcu };
+  return _regEnvCache;
+}
+
+function expandWindowsVars(raw, envMap) {
+  if (!raw || raw.indexOf('%') === -1) return raw;
+  let result = raw;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = result.replace(/%([^%]+)%/g, (full, varName) => {
+      const entry = envMap.get(String(varName).toLowerCase());
+      return entry && typeof entry.value === 'string' ? entry.value : full;
+    });
+    if (next === result) break;
+    result = next;
+  }
+  return result;
+}
+
+function buildFreshSessionEnv(extraEnv) {
+  const map = new Map();
+  let procPath = '';
+
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    const lk = k.toLowerCase();
+    if (lk === 'path') {
+      procPath = v;
+      continue;
+    }
+    map.set(lk, { key: k, value: String(v) });
+  }
+
+  const { hklm, hkcu } = getCachedRegistryEnvs();
+
+  let machinePath = '';
+  for (const [lk, item] of hklm.entries()) {
+    if (lk === 'path') {
+      machinePath = item.value;
+      continue;
+    }
+    if (PROTECTED_VOLATILE.has(lk)) continue;
+    map.set(lk, { key: item.name, value: item.value });
+  }
+
+  let userPath = '';
+  for (const [lk, item] of hkcu.entries()) {
+    if (lk === 'path') {
+      userPath = item.value;
+      continue;
+    }
+    map.set(lk, { key: item.name, value: item.value });
+  }
+
+  // Expand %VAR% references across environment values
+  for (const [lk, item] of map.entries()) {
+    if (item.value.indexOf('%') !== -1) {
+      map.set(lk, { key: item.key, value: expandWindowsVars(item.value, map) });
+    }
+  }
+
+  const expandedMachinePath = expandWindowsVars(machinePath, map);
+  const expandedUserPath = expandWindowsVars(userPath, map);
+  const homeDir = os.homedir();
+  const extraDirs = [
+    path.join(homeDir, '.elan', 'bin'),
+    path.join(homeDir, '.local', 'bin'),
+    path.join(homeDir, '.cargo', 'bin'),
+    path.join(homeDir, 'AppData', 'Roaming', 'npm'),
+    path.join(ROOT_DIR, 'bin'),
+  ].filter((d) => {
+    try { return fs.existsSync(d); } catch (_) { return false; }
+  });
+
+  const rawSegments = [
+    ...expandedMachinePath.split(';'),
+    ...expandedUserPath.split(';'),
+    ...procPath.split(';'),
+    ...extraDirs,
+  ];
+
+  const tmpDirLower = path.resolve(os.tmpdir()).toLowerCase();
+  const seen = new Set();
+  const mergedPath = [];
+
+  for (const seg of rawSegments) {
+    const cleaned = seg.trim().replace(/^"+|"+$/g, '').trim();
+    if (!cleaned) continue;
+    const norm = cleaned.replace(/[\\/]+$/, '').toLowerCase();
+    if (!norm || seen.has(norm)) continue;
+
+    // Prune dead ephemeral Temp directories so PATH stays clean and under legacy Win32/MSYS limits
+    const isTempEntry = norm.includes('\\appdata\\local\\temp\\') || norm.startsWith(tmpDirLower + '\\');
+    if (isTempEntry) {
+      try {
+        if (!fs.existsSync(cleaned)) continue;
+      } catch (_) {
+        continue;
+      }
+    }
+
+    seen.add(norm);
+    mergedPath.push(cleaned);
+  }
+
+  const outEnv = {};
+  for (const [, item] of map.entries()) {
+    outEnv[item.key] = item.value;
+  }
+  // Strictly one PATH key so Win32/MSYS never sees duplicate Path vs PATH entries
+  outEnv.PATH = mergedPath.join(';');
+  outEnv.TERM = 'xterm-256color';
+  outEnv.COLORTERM = 'truecolor';
+
+  if (extraEnv) {
+    for (const [k, v] of Object.entries(extraEnv)) {
+      if (v !== undefined) outEnv[k] = String(v);
+    }
+  }
+
+  return outEnv;
+}
+
 function createSession(req) {
   const rawCwd = req.cwd && String(req.cwd).trim() ? String(req.cwd).trim() : os.homedir();
   let resolvedCwd = path.resolve(rawCwd);
@@ -296,13 +459,10 @@ function createSession(req) {
   const defaultName = `${shellSpec.shell}-${shellCounters[shellSpec.shell]}`;
   const name = req.name && String(req.name).trim() ? String(req.name).trim() : defaultName;
 
-  const env = {
-    ...process.env,
-    TERM: 'xterm-256color',
-    COLORTERM: 'truecolor',
+  const env = buildFreshSessionEnv({
     PTERM_SESSION_ID: id,
     ...shellSpec.extraEnv,
-  };
+  });
 
   let ptyProc;
   try {
