@@ -65,4 +65,4 @@ Verifies daemon auto-start, single-instance guard, Git Bash CWD preservation (`C
 
 ## License
 
-[MIT](LICENSE)
+[PolyForm Noncommercial License 1.0.0](LICENSE)
