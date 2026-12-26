@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 
 const PIPE_PATH = '\\\\.\\pipe\\terminal-monitor-v1';
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -176,7 +176,7 @@ async function run() {
 
   try {
     // Test 1: Daemon boot via pterm.exe list & single-instance guard
-    console.log('[1/7] Testing daemon auto-start via pterm.exe list & single-instance guard...');
+    console.log('[1/9] Testing daemon auto-start via pterm.exe list & single-instance guard...');
     const listCli = spawnSync(PTERM_EXE, ['list'], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
     assert.strictEqual(listCli.status, 0, `pterm.exe list failed: ${listCli.stderr}`);
     const ping = await sendControl({ op: 'ping' });
@@ -187,7 +187,7 @@ async function run() {
     console.log(`      PASS (daemon PID=${ping.pid})`);
 
     // Test 2 & 3: Git Bash CWD preservation + mid-task detach & reattach survival
-    console.log('[2/7] Testing Git Bash default & CHERE_INVOKING=1 CWD preservation...');
+    console.log('[2/9] Testing Git Bash default & CHERE_INVOKING=1 CWD preservation...');
     const gbResp = await sendControl({
       op: 'create',
       shell: 'git-bash',
@@ -214,7 +214,7 @@ async function run() {
     passed++;
     console.log('      PASS (CWD preserved in Git Bash)');
 
-    console.log('[3/7] Testing abrupt disconnect & reattach survival...');
+    console.log('[3/9] Testing abrupt disconnect & reattach survival...');
     client1.destroyAbruptly();
     await sleep(1500);
 
@@ -231,7 +231,7 @@ async function run() {
     console.log('      PASS (History restored from @xterm/headless & live process survived detach)');
 
     // Test 4: Peek preview API
-    console.log('[4/7] Testing peek preview API...');
+    console.log('[4/9] Testing peek preview API...');
     const peek = await sendControl({ op: 'peek', id: gbId, lines: 20 });
     assert.strictEqual(peek.ok, true, `Peek failed: ${peek.error}`);
     const peekJoined = peek.lines.join('\n');
@@ -240,7 +240,7 @@ async function run() {
     console.log(`      PASS (peek returned ${peek.lines.length} lines)`);
 
     // Test 5: PowerShell session creation
-    console.log('[5/7] Testing PowerShell session creation...');
+    console.log('[5/9] Testing PowerShell session creation...');
     const psResp = await sendControl({
       op: 'create',
       shell: 'powershell',
@@ -262,7 +262,7 @@ async function run() {
     console.log('      PASS (PowerShell session verified)');
 
     // Test 6: WSL graceful check when no distro installed
-    console.log('[6/7] Testing WSL graceful error handling...');
+    console.log('[6/9] Testing WSL graceful error handling...');
     const wslResp = await sendControl({ op: 'create', shell: 'wsl', name: 'e2e-wsl', cwd: ROOT_DIR });
     assert.strictEqual(wslResp.ok, false, 'Expected WSL create to fail gracefully with no distro installed');
     assert.ok(
@@ -273,7 +273,7 @@ async function run() {
     console.log('      PASS (WSL returned clean actionable message)');
 
     // Test 7: Clean process tree termination (kill)
-    console.log('[7/7] Testing kill terminates shell AND descendant python.exe process...');
+    console.log('[7/9] Testing kill terminates shell AND descendant python.exe process...');
     const treeResp = await sendControl({
       op: 'create',
       shell: 'git-bash',
@@ -305,7 +305,7 @@ async function run() {
     console.log(`      PASS (shell PID ${shellPid} and child PID ${childPid} both terminated cleanly)`);
 
     // Test 8: Registry PATH reconstruction & user CLI resolution in Git Bash
-    console.log('[8/8] Testing HKLM+HKCU Registry PATH reconstruction & pterm/CLI resolution in Git Bash...');
+    console.log('[8/9] Testing HKLM+HKCU Registry PATH reconstruction & pterm/CLI resolution in Git Bash...');
     const envResp = await sendControl({
       op: 'create',
       shell: 'git-bash',
@@ -330,7 +330,34 @@ async function run() {
     passed++;
     console.log(`      PASS (Git Bash resolved pterm, node${hasAgy ? ', agy' : ''} cleanly)`);
 
-    console.log(`\nPASS: ${passed}/8`);
+    console.log('[9/9] Testing viewer rename, shell title changes and reattachment...');
+    const viewer = spawn(PTERM_EXE, ['attach', envId], { windowsHide: true });
+    let output = '';
+    viewer.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
+    const waitForOutput = async (text) => {
+      const deadline = Date.now() + 10000;
+      while (!output.includes(text) && Date.now() < deadline) await sleep(50);
+      assert.ok(output.includes(text), `Expected ${text} in viewer output: ${output.slice(-600)}`);
+    };
+    try {
+      await waitForOutput(envResp.session.windowTitle);
+      const renamed = await sendControl({ op: 'rename', id: envId, name: 'Build worker' });
+      const title = `[PTerm] Build worker (${envId})`;
+      assert.strictEqual(renamed.session.windowTitle, title);
+      await waitForOutput(title);
+      viewer.stdin.write("cd / && printf '\\033]2;prompt-title\\007%s%s\\n' TITLE_ OK\r");
+      await waitForOutput('TITLE_OK');
+      assert.doesNotMatch(output, /\x1b\][02];prompt-title/, 'Shell overwrote the session title');
+      const reattached = await attachClient(envId);
+      try { await reattached.waitFor('\x1b]0;' + title + '\x07'); }
+      finally { reattached.destroyAbruptly(); }
+    } finally {
+      viewer.kill();
+    }
+    passed++;
+    console.log('      PASS (renamed viewer retained its title)');
+
+    console.log(`\nPASS: ${passed}/9`);
   } finally {
     for (const id of createdIds) {
       try { await sendControl({ op: 'kill', id }); } catch (_) {}

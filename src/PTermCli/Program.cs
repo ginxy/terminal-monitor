@@ -297,7 +297,7 @@ internal static class Program
             await stdout.WriteAsync(clearSeq, cts.Token);
             await stdout.FlushAsync(cts.Token);
 
-            var pipeReadTask = Task.Run(() => PumpPipeToStdoutAsync(pipe, stdout, cts), cts.Token);
+            var pipeReadTask = Task.Run(() => PumpPipeToStdoutAsync(pipe, stdout, resp.Session.Id, cts), cts.Token);
             var stdinReadTask = Task.Run(() => PumpStdinToPipeAsync(pipe, writeLock, cts), cts.Token);
             var resizeTask = Task.Run(() => WatchResizeAsync(hOut, cols, rows, pipe, writeLock, cts), cts.Token);
 
@@ -321,8 +321,10 @@ internal static class Program
     private static async Task PumpPipeToStdoutAsync(
         NamedPipeClientStream pipe,
         Stream stdout,
+        string sessionId,
         CancellationTokenSource cts)
     {
+        var titles = new WindowTitleFilter(sessionId);
         var header = new byte[5];
         try
         {
@@ -341,7 +343,7 @@ internal static class Program
                 {
                     if (payload.Length > 0)
                     {
-                        await stdout.WriteAsync(payload, cts.Token);
+                        await stdout.WriteAsync(titles.Filter(payload), cts.Token);
                         await stdout.FlushAsync(cts.Token);
                     }
                 }

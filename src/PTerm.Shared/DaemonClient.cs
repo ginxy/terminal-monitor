@@ -238,7 +238,9 @@ public static class DaemonClient
             psi.ArgumentList.Add("-w");
             psi.ArgumentList.Add("new");
             psi.ArgumentList.Add("--title");
-            psi.ArgumentList.Add(title);
+            // wt parses semicolons as command separators. The attach snapshot
+            // supplies the full title once the viewer connects.
+            psi.ArgumentList.Add(title.Contains(';') ? $"[PTerm] ({session.Id})" : title);
             psi.ArgumentList.Add(ptermExe);
             psi.ArgumentList.Add("attach");
             psi.ArgumentList.Add(session.Id);

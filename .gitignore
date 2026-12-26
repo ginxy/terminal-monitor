@@ -3,6 +3,8 @@
 /logs/
 src/**/bin/
 src/**/obj/
+tests/bin/
+tests/obj/
 
 # Node dependencies
 daemon/node_modules/

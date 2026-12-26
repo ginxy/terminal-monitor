@@ -23,6 +23,9 @@ public partial class App : WpfApp
     private System.Timers.Timer? _bgTrayTimer;
     private bool _hasShownMinimizeTip;
     private List<SessionSummary> _lastSessions = new();
+    internal SessionGroups Groups { get; } = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "TerminalMonitor", "groups.json"));
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string AppID);
@@ -91,6 +94,13 @@ public partial class App : WpfApp
         bool startMinimized = e.Args.Any(a =>
             string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+
+        try { Groups.Load(); }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show($"Could not read session groups.\n{ex.Message}", "Terminal Monitor",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
 
         SetupShowEventListener();
         SetupTrayIcon();
@@ -351,25 +361,37 @@ public partial class App : WpfApp
         newWsl.Click += async (_, _) => await QuickSpawnAsync("wsl");
         _trayMenu.Items.Add(newWsl);
 
-        var activeSessions = _lastSessions.Where(s => s.IsRunning).ToList();
-        if (activeSessions.Count > 0)
+        var activeGroups = _lastSessions.Where(s => s.IsRunning).GroupBy(Groups.For)
+            .OrderBy(g => g.Key.Name).ToList();
+        if (activeGroups.Count > 0)
         {
             _trayMenu.Items.Add(new WinForms.ToolStripSeparator());
-            foreach (var s in activeSessions)
+            foreach (var group in activeGroups)
             {
-                string dot = s.AttachedCount > 0 ? "●" : "◐";
-                var item = new WinForms.ToolStripMenuItem($"{dot} [{s.ShellDisplayName}] {s.Name} ({s.Id})");
-                var captured = s;
-                item.Click += (_, _) =>
+                var items = _trayMenu.Items;
+                if (group.Key.IsNamed)
                 {
-                    try { DaemonClient.OpenTerminalWindow(captured); }
-                    catch (Exception ex)
+                    var submenu = new WinForms.ToolStripMenuItem(group.Key.Name.Replace("&", "&&"));
+                    items.Add(submenu);
+                    items = submenu.DropDownItems;
+                }
+
+                foreach (var session in group)
+                {
+                    string dot = session.AttachedCount > 0 ? "●" : "◐";
+                    string label = $"{dot} [{session.ShellDisplayName}] {session.Name} ({session.Id})";
+                    var item = new WinForms.ToolStripMenuItem(label.Replace("&", "&&"));
+                    item.Click += (_, _) =>
                     {
-                        _ = Dispatcher.BeginInvoke(() =>
-                            WpfMessageBox.Show(ex.Message, "Terminal Monitor", MessageBoxButton.OK, MessageBoxImage.Error));
-                    }
-                };
-                _trayMenu.Items.Add(item);
+                        try { DaemonClient.OpenTerminalWindow(session); }
+                        catch (Exception ex)
+                        {
+                            _ = Dispatcher.BeginInvoke(() =>
+                                WpfMessageBox.Show(ex.Message, "Terminal Monitor", MessageBoxButton.OK, MessageBoxImage.Error));
+                        }
+                    };
+                    items.Add(item);
+                }
             }
         }
 

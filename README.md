@@ -49,7 +49,10 @@ Pin `Global Terminal Monitor` to the Windows Taskbar once (*right-click shortcut
 Launch `start-terminal-monitor.cmd` or `bin\TerminalMonitor.exe`.
 
 - **Shell selector:** **Git Bash** *(default)*, **PowerShell**, and **WSL Bash** (enabled when a WSL Linux distro is installed).
-- **Double-click** any session (or click **Open / Focus Terminal**) to open or focus its window.
+- **Click a session name** or select a row and press **F2** to rename it. All viewers of the session share the name. Double-click elsewhere on the row to open or focus its window.
+- Select one or more rows with **Ctrl** or **Shift**, then choose **Move to group → New group…**. Pick an existing group to regroup the selection, or **Ungrouped** to remove it from a group.
+- Click the arrow beside a group to collapse or expand it. **Rename group…** changes the heading for all its sessions. Empty groups disappear automatically.
+- Groups also appear in the tray menu. The monitor saves assignments in `%LOCALAPPDATA%\TerminalMonitor\groups.json` for as long as the sessions exist. You can quit and reopen the monitor without losing them.
 - Enable **Launch Tray Monitor at Windows sign-in** in the footer to keep it running automatically in the system tray.
 
 ### CLI (`bin\pterm.exe`)
@@ -66,6 +69,7 @@ Launch `start-terminal-monitor.cmd` or `bin\TerminalMonitor.exe`.
 ## Automated End-to-End Verification
 
 ```powershell
+dotnet run --project .\tests\OrganizationChecks.csproj
 node .\tests\verify_e2e.js
 ```
 
