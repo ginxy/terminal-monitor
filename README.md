@@ -50,6 +50,7 @@ Launch `start-terminal-monitor.cmd` or `bin\TerminalMonitor.exe`.
 
 - **Shell selector:** **Git Bash** *(default)*, **PowerShell**, and **WSL Bash** (enabled when a WSL Linux distro is installed).
 - **Click a session name** or select a row and press **F2** to rename it. All viewers of the session share the name. Double-click elsewhere on the row to open or focus its window.
+- **Open / Focus Terminal** restores the existing window even when an application changes its title. Choose **New Viewer** to open an additional window for the same session.
 - Select one or more rows with **Ctrl** or **Shift**, then choose **Move to group → New group…**. Pick an existing group to regroup the selection, or **Ungrouped** to remove it from a group.
 - Click the arrow beside a group to collapse or expand it. **Rename group…** changes the heading for all its sessions. Empty groups disappear automatically.
 - Groups also appear in the tray menu. The monitor saves assignments in `%LOCALAPPDATA%\TerminalMonitor\groups.json` for as long as the sessions exist. You can quit and reopen the monitor without losing them.
@@ -74,6 +75,8 @@ node .\tests\verify_e2e.js
 ```
 
 Verifies daemon auto-start, single-instance guard, Git Bash CWD preservation (`CHERE_INVOKING=1`), abrupt client disconnect & reattach survival with serialized screen restoration, live peek preview, PowerShell sessions, WSL graceful detection, and full process-tree termination.
+
+On an interactive Windows desktop, run `dotnet run --project .\tests\OrganizationChecks.csproj -- --windows` after building to test window focus. This opens temporary PowerShell and Git Bash viewers, changes their titles, minimizes and restores them, and checks viewer counts.
 
 ## License
 

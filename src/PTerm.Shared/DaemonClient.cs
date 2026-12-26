@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
@@ -210,14 +211,55 @@ public static class DaemonClient
     public static Task<SimpleResponse> ShutdownAllAsync(CancellationToken ct = default) =>
         SendControlRequestAsync<SimpleResponse>(new { op = "shutdown_all" }, 6000, ct);
 
-    public static void OpenTerminalWindow(SessionSummary session, bool forceNewWindow = false)
+    private static readonly ConcurrentDictionary<string, byte> Opening = new(StringComparer.OrdinalIgnoreCase);
+
+    public static async Task OpenTerminalWindowAsync(SessionSummary session, bool forceNewWindow = false)
     {
-        if (!forceNewWindow && session.AttachedCount > 0)
+        if (forceNewWindow)
         {
-            if (WindowFocuser.TryFocusSessionWindow(session.Id))
-                return;
+            StartViewer(session);
+            return;
         }
 
+        if (!Opening.TryAdd(session.Id, 0)) return;
+        try
+        {
+            // The grid and tray can both have stale attachment counts.
+            if (WindowFocuser.TryFocusSessionWindow(session.Id)) return;
+            var list = await ListSessionsAsync();
+            if (!list.Ok) throw new IOException(list.Error ?? "Could not check open viewers.");
+            var current = list.Sessions.FirstOrDefault(s => s.Id == session.Id)
+                ?? throw new InvalidOperationException("This session no longer exists.");
+            if (current.AttachedCount > 0)
+            {
+                var legacy = await Task.Run(() => WindowFocuser.FindLegacyViewer(session.Id));
+                if (legacy != IntPtr.Zero)
+                {
+                    WindowFocuser.BringToFront(legacy);
+                    return;
+                }
+                if (WindowFocuser.TryFocusSessionWindow(session.Id)) return;
+                throw new InvalidOperationException(
+                    "A viewer is attached, but Windows could not locate its window. Use New Viewer to open another one.");
+            }
+
+            StartViewer(current);
+            // wt.exe can return before the terminal window exists. Coalesce
+            // further opens until the viewer is discoverable or startup times out.
+            for (int i = 0; i < 50; i++)
+            {
+                await Task.Delay(100);
+                if (WindowFocuser.FindSessionWindow(session.Id) != IntPtr.Zero) break;
+            }
+        }
+        finally
+        {
+            Opening.TryRemove(session.Id, out _);
+        }
+    }
+
+    private static void StartViewer(SessionSummary session)
+    {
         var ptermExe = ResolvePTermCliExecutable();
         if (!File.Exists(ptermExe))
             throw new FileNotFoundException($"pterm.exe not found at {ptermExe}");

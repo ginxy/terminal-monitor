@@ -235,7 +235,7 @@ public partial class App : WpfApp
 
             if (!noWindow)
             {
-                DaemonClient.OpenTerminalWindow(resp.Session);
+                await DaemonClient.OpenTerminalWindowAsync(resp.Session);
             }
             return 0;
         }
@@ -381,9 +381,9 @@ public partial class App : WpfApp
                     string dot = session.AttachedCount > 0 ? "●" : "◐";
                     string label = $"{dot} [{session.ShellDisplayName}] {session.Name} ({session.Id})";
                     var item = new WinForms.ToolStripMenuItem(label.Replace("&", "&&"));
-                    item.Click += (_, _) =>
+                    item.Click += async (_, _) =>
                     {
-                        try { DaemonClient.OpenTerminalWindow(session); }
+                        try { await DaemonClient.OpenTerminalWindowAsync(session); }
                         catch (Exception ex)
                         {
                             _ = Dispatcher.BeginInvoke(() =>
@@ -419,7 +419,7 @@ public partial class App : WpfApp
                     WpfMessageBox.Show(resp.Error ?? "Failed to create session.", "Terminal Monitor", MessageBoxButton.OK, MessageBoxImage.Warning));
                 return;
             }
-            DaemonClient.OpenTerminalWindow(resp.Session);
+            await DaemonClient.OpenTerminalWindowAsync(resp.Session);
             await RefreshTrayStatusAsync();
             if (_mainWindow?.IsVisible == true)
             {

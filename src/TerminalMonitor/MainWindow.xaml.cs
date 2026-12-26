@@ -265,7 +265,7 @@ public partial class MainWindow : Window
             LabelInput.Clear();
             if (OpenNowCheck.IsChecked == true)
             {
-                DaemonClient.OpenTerminalWindow(resp.Session);
+                await DaemonClient.OpenTerminalWindowAsync(resp.Session);
             }
 
             await RefreshNowAsync();
@@ -337,14 +337,15 @@ public partial class MainWindow : Window
 
     private void OpenNewViewerBtn_Click(object sender, RoutedEventArgs e) => OpenSelectedSession(forceNew: true);
 
-    private void OpenSelectedSession(bool forceNew)
+    private async void OpenSelectedSession(bool forceNew)
     {
         var row = SelectedRow;
         if (row == null) return;
         try
         {
-            DaemonClient.OpenTerminalWindow(row.Summary, forceNewWindow: forceNew);
-            _ = Task.Delay(500).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = RefreshNowAsync()));
+            await DaemonClient.OpenTerminalWindowAsync(row.Summary, forceNewWindow: forceNew);
+            await Task.Delay(500);
+            await RefreshNowAsync();
         }
         catch (Exception ex)
         {

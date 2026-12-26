@@ -188,7 +188,7 @@ internal static class Program
         Console.WriteLine($"Started persistent session {resp.Session.Id} ({resp.Session.Name}) [{resp.Session.ShellDisplayName}] PID={resp.Session.Pid}");
         if (!background)
         {
-            DaemonClient.OpenTerminalWindow(resp.Session);
+            await DaemonClient.OpenTerminalWindowAsync(resp.Session);
         }
         return 0;
     }
@@ -292,6 +292,7 @@ internal static class Program
                 return 1;
             }
 
+            using var registration = hasOutMode ? WindowFocuser.RegisterViewer(resp.Session.Id) : null;
             var stdout = Console.OpenStandardOutput();
             var clearSeq = Encoding.UTF8.GetBytes("\x1b[2J\x1b[3J\x1b[H");
             await stdout.WriteAsync(clearSeq, cts.Token);

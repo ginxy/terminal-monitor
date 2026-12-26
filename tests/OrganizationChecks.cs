@@ -51,3 +51,6 @@ for (int i = 0; i <= input.Length; i++)
     Check(Encoding.UTF8.GetString(output.ToArray()) == title + prompt + "done", $"Bad output at split {i}");
 }
 Console.WriteLine("PASS session grouping and viewer titles");
+
+if (args.Contains("--windows"))
+    await WindowFocusChecks.RunAsync();
